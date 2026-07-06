@@ -2,6 +2,7 @@ import os
 import pandas as pd
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import read_expression_sparse, write_gene_by_cell_dataframe
 
 
 class PIDCRunner(Runner):
@@ -17,10 +18,20 @@ class PIDCRunner(Runner):
         # Create ExpressionData.csv file in the created input directory
         PIDC_EXPRESSION_FILE = self.working_dir / "ExpressionData.csv"
         if not PIDC_EXPRESSION_FILE.exists():
-            ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
-            ExpressionData.to_csv(PIDC_EXPRESSION_FILE,
-                                 sep = '\t', header  = True, index = True)
+            ExpressionData, genes, cells, density = read_expression_sparse(
+                self.input_dir / self.exprData,
+                chunksize=self.params.get('csvChunkSize', 1000),
+            )
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                list(range(len(cells))),
+                PIDC_EXPRESSION_FILE,
+                delimiter='\t',
+                include_gene_column=True,
+                gene_column_label='',
+                cell_names=cells,
+            )
 
     def run(self):
         '''

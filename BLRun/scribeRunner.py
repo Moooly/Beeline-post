@@ -2,6 +2,11 @@ import os
 import pandas as pd
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import (
+    cell_positions,
+    read_expression_sparse,
+    write_gene_by_cell_dataframe,
+)
 
 
 class SCRIBERunner(Runner):
@@ -14,8 +19,10 @@ class SCRIBERunner(Runner):
         this function will not do anything.
         '''
 
-        ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
+        ExpressionData, genes, cells, density = read_expression_sparse(
+            self.input_dir / self.exprData,
+            chunksize=self.params.get('csvChunkSize', 1000),
+        )
         PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                              header = 0, index_col = 0)
 
@@ -25,8 +32,17 @@ class SCRIBERunner(Runner):
             colName = colNames[idx]
             index = PTData[colName].index[PTData[colName].notnull()]
             exprName = "ExpressionData"+str(idx)+".csv"
-            ExpressionData.loc[:,index].to_csv(self.working_dir / exprName,
-                                     sep = ',', header  = True, index = True)
+            selected_cells = index.astype(str).tolist()
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                cell_positions(cells, selected_cells),
+                self.working_dir / exprName,
+                delimiter=',',
+                include_gene_column=True,
+                gene_column_label='',
+                cell_names=selected_cells,
+            )
             cellName = "pseudoTimeData"+str(idx)+".csv"
             ptDF = PTData.loc[index,[colName]]
             # Scribe expects a column labeled Time.
@@ -39,9 +55,9 @@ class SCRIBERunner(Runner):
         if not SCRIBE_GENE_FILE.exists():
             # required column!!
             geneDict = {}
-            geneDict['gene_short_name'] = [gene.replace('x_', '') for gene in ExpressionData.index]
+            geneDict['gene_short_name'] = [gene.replace('x_', '') for gene in genes]
 
-            geneDF = pd.DataFrame(geneDict, index = ExpressionData.index)
+            geneDF = pd.DataFrame(geneDict, index = genes)
             geneDF.to_csv(SCRIBE_GENE_FILE,
                           sep = ',', header = True)
 

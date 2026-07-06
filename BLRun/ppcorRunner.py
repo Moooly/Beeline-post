@@ -2,6 +2,7 @@ import os
 import pandas as pd
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import read_expression_sparse, write_gene_by_cell_dataframe
 
 
 class PPCORRunner(Runner):
@@ -17,14 +18,20 @@ class PPCORRunner(Runner):
         # Create ExpressionData.csv file in the created input directory
         PPCOR_EXPRESSION_FILE = self.working_dir / "ExpressionData.csv"
         if not PPCOR_EXPRESSION_FILE.exists():
-            ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
-
-            newExpressionData = ExpressionData.copy()
-
-            # Write .csv file
-            newExpressionData.to_csv(PPCOR_EXPRESSION_FILE,
-                                 sep = ',', header  = True, index = True)
+            ExpressionData, genes, cells, density = read_expression_sparse(
+                self.input_dir / self.exprData,
+                chunksize=self.params.get('csvChunkSize', 1000),
+            )
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                list(range(len(cells))),
+                PPCOR_EXPRESSION_FILE,
+                delimiter=',',
+                include_gene_column=True,
+                gene_column_label='',
+                cell_names=cells,
+            )
 
     def run(self):
         '''
@@ -36,7 +43,10 @@ class PPCORRunner(Runner):
                             f'{self.image} /bin/sh -c \"time -v -o',
                             "/usr/working_dir/time.txt",
                             'Rscript runPPCOR.R',
-                            "/usr/working_dir/ExpressionData.csv", "/usr/working_dir/outFile.txt", '\"'])
+                            "/usr/working_dir/ExpressionData.csv",
+                            "/usr/working_dir/outFile.txt",
+                            str(self._resolve_max_edges_per_target() or 0),
+                            str(self.params['pVal']), '\"'])
 
         # Run command
         self._run_docker(cmdToRun)

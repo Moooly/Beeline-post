@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+import os
 from pathlib import Path
 import subprocess
 import pandas as pd
@@ -150,6 +151,63 @@ class Runner(ABC):
                 f"See {self.output_dir / 'output.txt'} for details."
             )
 
+    DEFAULT_MAX_EDGES_PER_TARGET = 20
+
+    def _resolve_max_edges_per_target(self):
+        raw_value = (
+            self.params.get('maxRegulatorsPerTarget')
+            or self.params.get('maxEdgesPerTarget')
+            or self.params.get('topK')
+            or os.environ.get('BEELINE_MAX_REGULATORS_PER_TARGET')
+            or os.environ.get('GRNSCOPE_MAX_REGULATORS_PER_TARGET')
+        )
+        if isinstance(raw_value, str) and raw_value.strip().lower() in {
+            '0', 'all', 'none', 'false', 'off'
+        }:
+            return None
+        if raw_value is None:
+            return self.DEFAULT_MAX_EDGES_PER_TARGET
+        try:
+            parsed_value = int(raw_value)
+        except (TypeError, ValueError):
+            return self.DEFAULT_MAX_EDGES_PER_TARGET
+        return parsed_value if parsed_value > 0 else None
+
+    def _resolve_random_seed(self):
+        normalized_algo_name = self.__class__.__name__.replace('Runner', '').upper()
+        raw_value = (
+            self.params.get('randomSeed')
+            or self.params.get('seed')
+            or self.params.get('random_state')
+            or os.environ.get(f'BEELINE_{normalized_algo_name}_SEED')
+            or os.environ.get('BEELINE_RANDOM_SEED')
+            or os.environ.get(f'GRNSCOPE_{normalized_algo_name}_SEED')
+            or os.environ.get('GRNSCOPE_RANDOM_SEED')
+        )
+        if isinstance(raw_value, str) and raw_value.strip().lower() in {
+            '', 'none', 'false', 'off'
+        }:
+            return None
+        if raw_value is None:
+            return 1729
+        try:
+            return int(raw_value)
+        except (TypeError, ValueError):
+            return 1729
+
+    def _cap_ranked_edges_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
+        if not {'Gene1', 'Gene2', 'EdgeWeight'}.issubset(df.columns):
+            missing = {'Gene1', 'Gene2', 'EdgeWeight'} - set(df.columns)
+            raise ValueError(f"ranked edge DataFrame is missing columns: {sorted(missing)}")
+
+        columns = ['Gene1', 'Gene2', 'EdgeWeight']
+        edges = df[columns].copy()
+        max_edges_per_target = self._resolve_max_edges_per_target()
+        if max_edges_per_target is None:
+            return edges
+
+        return edges.groupby('Gene2', sort=False).head(max_edges_per_target)
+
     def _write_ranked_edges(self, df: pd.DataFrame) -> None:
         """
         Write a ranked edge list to self.output_dir/rankedEdges.csv.
@@ -175,4 +233,8 @@ class Runner(ABC):
         if not self.output_dir.is_dir():
             raise FileNotFoundError(
                 f"Output directory does not exist: {self.output_dir}")
-        df.to_csv(self.output_dir / 'rankedEdges.csv', sep='\t', index=False)
+        self._cap_ranked_edges_dataframe(df).to_csv(
+            self.output_dir / 'rankedEdges.csv',
+            sep='\t',
+            index=False,
+        )

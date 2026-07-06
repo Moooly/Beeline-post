@@ -2,6 +2,7 @@ import os
 import pandas as pd
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import read_expression_sparse, write_gene_by_cell_dataframe
 
 
 class SCSGLRunner(Runner):
@@ -17,13 +18,20 @@ class SCSGLRunner(Runner):
         # Create ExpressionData.csv file in the created input directory
         SCSGL_EXPRESSION_FILE = self.working_dir / "ExpressionData.csv"
         if not SCSGL_EXPRESSION_FILE.exists():
-            # input data
-            ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
-
-            # Write gene expression data in SCSGL folder
-            ExpressionData.to_csv(SCSGL_EXPRESSION_FILE,
-                                 sep = ',', header  = True)
+            ExpressionData, genes, cells, density = read_expression_sparse(
+                self.input_dir / self.exprData,
+                chunksize=self.params.get('csvChunkSize', 1000),
+            )
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                list(range(len(cells))),
+                SCSGL_EXPRESSION_FILE,
+                delimiter=',',
+                include_gene_column=True,
+                gene_column_label='',
+                cell_names=cells,
+            )
 
         SCSGL_GROUND_TRUTH_FILE = self.working_dir / "GroundTruthNetwork.csv"
         if not SCSGL_GROUND_TRUTH_FILE.exists():
@@ -52,6 +60,7 @@ class SCSGLRunner(Runner):
                             '--ground_truth_net_file=/usr/working_dir/GroundTruthNetwork.csv',
                             '--out_file=/usr/working_dir/outFile.txt',
                             '--pos_density='+pos_density, '--neg_density='+neg_density, '--assoc='+assoc,
+                            f"--randomSeed={self._resolve_random_seed()}",
                             '\"'])
 
         self._run_docker(cmdToRun)

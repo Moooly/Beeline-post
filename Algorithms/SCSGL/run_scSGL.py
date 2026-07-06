@@ -24,6 +24,8 @@ def get_parser() -> argparse.ArgumentParser:
         help='Negative density')
     parser.add_argument('--assoc', default='correlation', #to infer a signed graph with correlation kernel
         help='Association type')
+    parser.add_argument('--randomSeed', type=int, default=1729,
+        help='Seed for stochastic scSGL initialization/permutation steps')
     parser.add_argument('--out_file',
         help='Path to output file')
     
@@ -39,6 +41,8 @@ def main(args):
     #python run_scSGL.py --expression_file scSGL/data/inputs/GSD/ExpressionData.csv --ground_truth_net_file scSGL/data/inputs/GSD/GroundTruthNetwork.csv --out_file outFile.txt
 
     opts = parse_arguments()
+    os.environ['BEELINE_RANDOM_SEED'] = str(opts.randomSeed)
+    np.random.seed(opts.randomSeed)
     expression_df = pd.read_csv(opts.expression_file, index_col=0)  #to read gene expression file
     ref_net_df = pd.read_csv(opts.ground_truth_net_file) #to read reference network file
 

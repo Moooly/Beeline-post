@@ -3,6 +3,12 @@ import pandas as pd
 import numpy as np
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import (
+    cell_positions,
+    expression_metadata,
+    read_expression_sparse,
+    write_gene_by_cell_dataframe,
+)
 
 
 class GRISLIRunner(Runner):
@@ -15,8 +21,10 @@ class GRISLIRunner(Runner):
         this function will not do anything.
         '''
 
-        ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
+        ExpressionData, genes, cells, density = read_expression_sparse(
+            self.input_dir / self.exprData,
+            chunksize=self.params.get('csvChunkSize', 1000),
+        )
         PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                              header = 0, index_col = 0)
 
@@ -29,8 +37,16 @@ class GRISLIRunner(Runner):
             index = PTData[colName].index[PTData[colName].notnull()]
 
             exprName = str(idx)+"/ExpressionData.tsv"
-            ExpressionData.loc[:,index].to_csv(self.working_dir / exprName,
-                                     sep = '\t', header  = False, index = False)
+            selected_cells = index.astype(str).tolist()
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                cell_positions(cells, selected_cells),
+                self.working_dir / exprName,
+                delimiter='\t',
+                include_gene_column=False,
+                cell_names=selected_cells,
+            )
 
             cellName = str(idx)+"/PseudoTime.tsv"
             ptDF = PTData.loc[index,[colName]]
@@ -91,9 +107,7 @@ class GRISLIRunner(Runner):
             DFSorted = OutMatrix[rows, cols]
 
             # read input file for list of gene names
-            ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                             header = 0, index_col = 0)
-            GeneList = list(ExpressionData.index)
+            GeneList, _ = expression_metadata(self.input_dir / self.exprData)
             outFileName = workDir / str(indx) / 'rankedEdges.csv'
             outFile = open(outFileName,'w')
             outFile.write('Gene1'+'\t'+'Gene2'+'\t'+'EdgeWeight'+'\n')

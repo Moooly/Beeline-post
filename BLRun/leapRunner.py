@@ -3,6 +3,11 @@ import pandas as pd
 import numpy as np
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import (
+    cell_positions,
+    read_expression_sparse,
+    write_gene_by_cell_dataframe,
+)
 
 
 class LEAPRunner(Runner):
@@ -15,8 +20,10 @@ class LEAPRunner(Runner):
         this function will not do anything.
         '''
 
-        ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
+        ExpressionData, genes, cells, density = read_expression_sparse(
+            self.input_dir / self.exprData,
+            chunksize=self.params.get('csvChunkSize', 1000),
+        )
         PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                              header = 0, index_col = 0)
 
@@ -28,16 +35,18 @@ class LEAPRunner(Runner):
             exprName = "ExpressionData"+str(idx)+".csv"
 
             subPT = PTData.loc[index,:]
-            subExpr = ExpressionData[index]
             # Order columns by PseudoTime
-            newExpressionData = subExpr[subPT.sort_values([colName]).index.astype(str)]
-
-            newExpressionData.insert(loc = 0, column = 'GENES', \
-                                                         value = newExpressionData.index)
-
-            # Write .csv file
-            newExpressionData.to_csv(self.working_dir / exprName,
-                                 sep = ',', header  = True, index = False)
+            selected_cells = subPT.sort_values([colName]).index.astype(str).tolist()
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                cell_positions(cells, selected_cells),
+                self.working_dir / exprName,
+                delimiter=',',
+                include_gene_column=True,
+                gene_column_label='GENES',
+                cell_names=selected_cells,
+            )
 
     def run(self):
         '''
@@ -47,6 +56,7 @@ class LEAPRunner(Runner):
         '''
 
         maxLag = str(self.params['maxLag'])
+        max_edges_per_target = str(self._resolve_max_edges_per_target() or 0)
 
         PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                              header = 0, index_col = 0)
@@ -60,7 +70,8 @@ class LEAPRunner(Runner):
                                 'Rscript runLeap.R',
                                 "/usr/working_dir/ExpressionData" + str(idx) + ".csv",
                                 maxLag,
-                                "/usr/working_dir/outFile" + str(idx) + ".txt", '\"'])
+                                "/usr/working_dir/outFile" + str(idx) + ".txt",
+                                max_edges_per_target, '\"'])
 
             self._run_docker(cmdToRun, append=(idx > 0))
 

@@ -2,6 +2,11 @@ import os
 import pandas as pd
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import (
+    cell_positions,
+    read_expression_sparse,
+    write_gene_by_cell_dataframe,
+)
 
 
 class GRNVBEMRunner(Runner):
@@ -16,8 +21,10 @@ class GRNVBEMRunner(Runner):
         the rows. If the files already exist, this function will overwrite it.
         '''
 
-        ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
+        ExpressionData, genes, cells, density = read_expression_sparse(
+            self.input_dir / self.exprData,
+            chunksize=self.params.get('csvChunkSize', 1000),
+        )
         PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                              header = 0, index_col = 0)
 
@@ -29,16 +36,18 @@ class GRNVBEMRunner(Runner):
             exprName = "ExpressionData"+str(idx)+".csv"
 
             subPT = PTData.loc[index,:]
-            subExpr = ExpressionData[index]
             # Order columns by PseudoTime
-            newExpressionData = subExpr[subPT.sort_values([colName]).index.astype(str)]
-
-            newExpressionData.insert(loc = 0, column = 'GENES', \
-                                                         value = newExpressionData.index)
-
-            # Write .csv file
-            newExpressionData.to_csv(self.working_dir / exprName,
-                                 sep = ',', header  = True, index = False)
+            selected_cells = subPT.sort_values([colName]).index.astype(str).tolist()
+            write_gene_by_cell_dataframe(
+                ExpressionData,
+                genes,
+                cell_positions(cells, selected_cells),
+                self.working_dir / exprName,
+                delimiter=',',
+                include_gene_column=True,
+                gene_column_label='GENES',
+                cell_names=selected_cells,
+            )
 
     def run(self):
         '''

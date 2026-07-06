@@ -52,11 +52,15 @@ input_settings:
         - algorithm_id: "GENIE3"
           image: "grnbeeline/arboreto:base"
           should_run: [True]
+          params:
+              randomSeed: [1729]
 
 
         - algorithm_id: "GRNBOOST2"
           image: "grnbeeline/arboreto:base"
           should_run: [True]
+          params:
+              randomSeed: [1729]
 
 
         - algorithm_id: "PPCOR"

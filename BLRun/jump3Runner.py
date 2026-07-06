@@ -3,6 +3,10 @@ import pandas as pd
 import numpy as np
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import (
+    read_expression_sparse,
+    write_cell_by_gene_dataframe,
+)
 
 
 class JUMP3Runner(Runner):
@@ -18,27 +22,39 @@ class JUMP3Runner(Runner):
         # Create ExpressionData.csv file in the created input directory
         JUMP3_EXPRESSION_FILE = self.working_dir / "ExpressionData.csv"
         if not JUMP3_EXPRESSION_FILE.exists():
-            ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
-            newExpressionData = ExpressionData.T.copy()
+            ExpressionData, genes, cells, density = read_expression_sparse(
+                self.input_dir / self.exprData,
+                chunksize=self.params.get('csvChunkSize', 1000),
+            )
             PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                                  header = 0, index_col = 0)
             # make sure the indices are strings for both dataframes
-            newExpressionData.index = newExpressionData.index.map(str)
             PTData.index = PTData.index.map(str)
+            ordered_cells = cells
+            ordered_positions = list(range(len(cells)))
             # Acc. to JUMP3:
             # In input argument Time, the first time point of each time series must be 0.
             # Also has to be an integer!
-            newExpressionData['Time'] = PTData['PseudoTime']-PTData['PseudoTime'].min()
+            time_values = PTData.reindex(ordered_cells)['PseudoTime'] - PTData['PseudoTime'].min()
             if 'Experiment' in PTData:
-                newExpressionData['Experiment'] = PTData['Experiment']
+                experiment_values = PTData.reindex(ordered_cells)['Experiment']
             else:
                 # generate it from cell number Ex_y, where x is experiment number
                 #newExpressionData['Experiment'] = [int(x.split('_')[0].strip('E')) for x in PTData.index.astype(str)]
-                newExpressionData['Experiment'] = 1
+                experiment_values = [1] * len(ordered_cells)
 
-            newExpressionData.to_csv(JUMP3_EXPRESSION_FILE,
-                                 sep = ',', header  = True, index = False)
+            write_cell_by_gene_dataframe(
+                ExpressionData,
+                genes,
+                ordered_positions,
+                JUMP3_EXPRESSION_FILE,
+                delimiter=',',
+                include_header=True,
+                append_columns=[
+                    ('Time', time_values),
+                    ('Experiment', experiment_values),
+                ],
+            )
 
     def run(self):
         '''

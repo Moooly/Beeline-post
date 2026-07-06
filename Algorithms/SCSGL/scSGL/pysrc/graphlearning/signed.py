@@ -15,6 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import os
+
 import numpy as np
 
 from numba import njit
@@ -85,7 +87,7 @@ def learn(k, d, alpha1, alpha2, rho=10, max_iter=10000, lpos_init=None, lneg_ini
     # TODO: Docstring and clean
     # TODO: What is optimal rho
 
-    rng = np.random.default_rng()
+    rng = np.random.default_rng(int(os.environ.get('BEELINE_RANDOM_SEED', '1729')))
 
     # Convert k and d to column vector if they are not already
     if np.ndim(k) == 1:

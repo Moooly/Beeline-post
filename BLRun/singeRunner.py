@@ -2,6 +2,11 @@ import os
 import pandas as pd
 
 from BLRun.runner import Runner
+from BLRun.sparse_utils import (
+    cell_positions,
+    read_expression_sparse,
+    write_cell_by_gene_dataframe,
+)
 
 
 class SINGERunner(Runner):
@@ -14,8 +19,10 @@ class SINGERunner(Runner):
         this function will not do anything.
         '''
 
-        ExpressionData = pd.read_csv(self.input_dir / self.exprData,
-                                         header = 0, index_col = 0)
+        ExpressionData, genes, cells, density = read_expression_sparse(
+            self.input_dir / self.exprData,
+            chunksize=self.params.get('csvChunkSize', 1000),
+        )
         PTData = pd.read_csv(self.input_dir / self.pseudoTimeData,
                              header = 0, index_col = 0)
 
@@ -25,10 +32,16 @@ class SINGERunner(Runner):
             colName = colNames[idx]
             index = PTData[colName].index[PTData[colName].notnull()]
             exprName = "ExpressionData"+str(idx)+".csv"
-            newExpressionData = ExpressionData.loc[:,index].T
-            newExpressionData['PseudoTime'] = PTData.loc[index,colName]
-            newExpressionData.to_csv(self.working_dir / exprName,
-                                 sep = ',', header  = True, index = False)
+            selected_cells = index.astype(str).tolist()
+            write_cell_by_gene_dataframe(
+                ExpressionData,
+                genes,
+                cell_positions(cells, selected_cells),
+                self.working_dir / exprName,
+                delimiter=',',
+                include_header=True,
+                append_columns=[('PseudoTime', PTData.loc[index, colName])],
+            )
 
     def run(self):
         '''
