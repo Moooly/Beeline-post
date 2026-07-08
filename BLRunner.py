@@ -17,8 +17,10 @@ from BLRun.scsglRunner import SCSGLRunner
 from BLRun.sinceritiesRunner import SINCERITIESRunner
 from BLRun.singeRunner import SINGERunner
 from BLRun.pearsonRunner import PearsonRunner
+from BLRun.celloracleRunner import CellOracleRunner
 
 RUNNERS = {
+    'CELLORACLE':   CellOracleRunner,
     'GENIE3':       GENIE3Runner,
     'GRNBOOST2':    GRNBoost2Runner,
     'GRISLI':       GRISLIRunner,
@@ -107,6 +109,7 @@ def get_datasets(input_settings):
                 'run_id':            run['run_id'],
                 'exprData':          run.get('exprData', 'ExpressionData.csv'),
                 'pseudoTimeData':    run.get('pseudoTimeData', 'PseudoTime.csv'),
+                'clusterLabelData':  run.get('clusterLabelData', 'ClusterLabels.csv'),
                 'groundTruthNetwork': ds.get('groundTruthNetwork', 'GroundTruthNetwork.csv'),
             })
 

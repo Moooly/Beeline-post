@@ -220,6 +220,7 @@ This produces `my-dataset-ExpressionData.csv` and `my-dataset-network.csv` in th
 
 | Algorithm | Default `image` | Runner file |
 |-----------|-----------------|-------------|
+| CELLORACLE | `grnbeeline/celloracle:base` | `BLRun/celloracleRunner.py` |
 | GENIE3 | `grnbeeline/arboreto:base` | `BLRun/genie3Runner.py` |
 | GRISLI | `grnbeeline/grisli:base` | `BLRun/grisliRunner.py` |
 | GRNBOOST2 | `grnbeeline/arboreto:base` | `BLRun/grnboost2Runner.py` |

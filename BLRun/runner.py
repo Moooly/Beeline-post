@@ -76,6 +76,7 @@ class Runner(ABC):
 
         self.exprData           = ds.get('exprData',           'ExpressionData.csv')
         self.pseudoTimeData     = ds.get('pseudoTimeData',     'PseudoTime.csv')
+        self.clusterLabelData   = ds.get('clusterLabelData',   'ClusterLabels.csv')
         self.groundTruthNetwork = ds.get('groundTruthNetwork', 'GroundTruthNetwork.csv')
         # ground_truth_file: full path to the dataset-level ground truth CSV.
         self.ground_truth_file  = base_input / ds['dataset_id'] / self.groundTruthNetwork

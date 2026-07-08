@@ -63,6 +63,19 @@ input_settings:
               randomSeed: [1729]
 
 
+        - algorithm_id: "CELLORACLE"
+          image: "grnbeeline/celloracle:base"
+          should_run: [False]
+          params:
+              species: ["human"]
+              baseGrn: ["auto"]
+              clusterName: ["Global"]
+              maxGenes: [3000]
+              maxCells: [30000]
+              minClusterCells: [50]
+              pValueCutoff: [0.05]
+              randomSeed: [1729]
+
         - algorithm_id: "PPCOR"
           image: "grnbeeline/ppcor:base"
           should_run: [True]
