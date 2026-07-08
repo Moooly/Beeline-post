@@ -6,6 +6,10 @@ USER root
 
 WORKDIR /
 
+# Multi-threaded OpenBLAS as R's default BLAS (auto-selected via alternatives).
+# Numerical results are unchanged; SINCERITIES' glmnet ridge regressions speed up.
+RUN apt-get update && apt-get install -y libopenblas0-pthread
+
 RUN R -e "install.packages('https://cran.r-project.org/src/contrib/versions_0.3.tar.gz', type='source')"
 RUN R -e "install.packages(c('Matrix', 'foreach', 'iterators'), repos='https://cloud.r-project.org')"
 RUN R -e "install.packages('https://cran.r-project.org/src/contrib/Archive/glmnet/glmnet_2.0-13.tar.gz', type='source', repos=NULL)"

@@ -6,6 +6,10 @@ USER root
 
 WORKDIR /
 
+# Multi-threaded OpenBLAS as R's default BLAS (auto-selected via alternatives).
+# Numerical results are unchanged; LEAP's lagged correlation algebra speeds up.
+RUN apt-get update && apt-get install -y libopenblas0-pthread
+
 RUN R -e "install.packages('https://cran.r-project.org/src/contrib/Archive/LEAP/LEAP_0.2.tar.gz', type = 'source')"
 
 COPY runLeap.R /

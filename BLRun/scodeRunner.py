@@ -71,12 +71,13 @@ class SCODERunner(Runner):
         colNames = PTData.columns
         genes, _ = expression_metadata(self.input_dir / self.exprData)
 
+        cmds = []
         for idx in range(len(colNames)):
             colName = colNames[idx]
             nCells = str(int(PTData[colName].notnull().sum()))
             nGenes = str(len(genes))
 
-            cmdToRun = ' '.join(['docker run --rm',
+            cmds.append(' '.join(['docker run --rm',
                                 f'--user {os.getuid()}:{os.getgid()}',
                                 '-e HOME=/tmp',
                                 f"-v {self.working_dir}:/usr/working_dir",
@@ -86,9 +87,9 @@ class SCODERunner(Runner):
                                 "/usr/working_dir/ExpressionData" + str(idx) + ".csv",
                                 "/usr/working_dir/PseudoTime" + str(idx) + ".csv",
                                 "/usr/working_dir/" + str(idx),
-                                nGenes, z, nCells, nIter, nRep, '\"'])
+                                nGenes, z, nCells, nIter, nRep, '\"']))
 
-            self._run_docker(cmdToRun, append=(idx > 0))
+        self._run_docker_batch(cmds)
 
     def parseOutput(self):
         '''

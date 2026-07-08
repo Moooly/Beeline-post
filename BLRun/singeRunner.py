@@ -81,6 +81,7 @@ class SINGERunner(Runner):
                              header = 0, index_col = 0)
 
         colNames = PTData.columns
+        cmds = []
         for idx in range(len(colNames)):
             os.makedirs(str(self.working_dir / str(idx)), exist_ok = True)
 
@@ -88,7 +89,9 @@ class SINGERunner(Runner):
             inputFile = "/usr/working_dir/ExpressionData"+str(idx)+".csv"
             inputMat = "/usr/working_dir/ExpressionData"+str(idx)+".mat"
             geneListMat = "/usr/working_dir/GeneList"+str(idx)+".mat"
-            paramsFile = "/usr/working_dir/hyperparameters.txt"
+            # Per-trajectory params file (content is identical across trajectories)
+            # so concurrent runs never write the same host file simultaneously.
+            paramsFile = "/usr/working_dir/hyperparameters"+str(idx)+".txt"
 
             '''
             This is a workaround for https://github.com/gitter-lab/SINGE/blob/master/code/parseParams.m#L39
@@ -111,15 +114,15 @@ class SINGERunner(Runner):
                                  'f = fopen(\'' + inputFile + '\'); gene_list = strsplit(fgetl(f), \',\')(1:end-1).\'; fclose(f); ' + \
                                  'save(\'-v7\',\'' + geneListMat + '\', \'gene_list\')\\"'
 
-            cmdToRun = ' '.join(['docker run --rm --entrypoint /bin/sh',
+            cmds.append(' '.join(['docker run --rm --entrypoint /bin/sh',
                                 f"-v {self.working_dir}:/usr/working_dir",
                                 f'{self.image} -c \"echo \\"',
                                  params_str, '\\" >', paramsFile, '&&', symlink_out_file, '&&', convert_input_to_matfile,
                                  '&& time -v -o', "/usr/working_dir/time" + str(idx) + ".txt",
                                  '/usr/local/SINGE/SINGE.sh /usr/local/MATLAB/MATLAB_Runtime/v94 standalone',
-                                 inputMat, geneListMat, outFileSymlink, paramsFile, '\"'])
+                                 inputMat, geneListMat, outFileSymlink, paramsFile, '\"']))
 
-            self._run_docker(cmdToRun, append=(idx > 0))
+        self._run_docker_batch(cmds)
 
     def parseOutput(self):
         '''

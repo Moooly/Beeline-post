@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+import concurrent.futures
 import os
 from pathlib import Path
 import subprocess
@@ -116,6 +117,25 @@ class Runner(ABC):
         without writing if the expected output file is missing.
         """
 
+    def _exec_to_log(self, cmd: str, log_path: Path, mode: str = 'w') -> int:
+        """
+        Run a shell command, streaming combined stdout/stderr to log_path.
+
+        Returns the process exit code without raising, so callers can decide how
+        to aggregate failures across several commands.
+        """
+        with open(log_path, mode) as f:
+            proc = subprocess.Popen(
+                cmd, shell=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True,
+            )
+            for line in proc.stdout:
+                f.write(line)
+                f.flush()
+            proc.wait()
+        return proc.returncode
+
     def _run_docker(self, cmd: str, append: bool = False) -> None:
         """
         Execute a shell command and write combined stdout/stderr to output.txt.
@@ -134,21 +154,84 @@ class Runner(ABC):
         if not isinstance(append, bool):
             raise TypeError(f"append must be bool, got {type(append)}")
 
-        mode = 'a' if append else 'w'
-        with open(self.output_dir / 'output.txt', mode) as f:
-            proc = subprocess.Popen(
-                cmd, shell=True,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True,
-            )
-            for line in proc.stdout:
-                f.write(line)
-                f.flush()
-            proc.wait()
-
-        if proc.returncode != 0:
+        returncode = self._exec_to_log(
+            cmd, self.output_dir / 'output.txt', 'a' if append else 'w'
+        )
+        if returncode != 0:
             raise RuntimeError(
-                f"Docker command failed (exit {proc.returncode}). "
+                f"Docker command failed (exit {returncode}). "
+                f"See {self.output_dir / 'output.txt'} for details."
+            )
+
+    def _max_parallel_runs(self, n_cmds: int) -> int:
+        """
+        Resolve how many docker commands to run concurrently.
+
+        Independent per-trajectory (or per-run) docker invocations have no data
+        dependency, so they can run in parallel. Defaults to one worker per
+        command, capped by the host CPU count. Set BEELINE_MAX_PARALLEL_RUNS
+        (or GRNSCOPE_MAX_PARALLEL_RUNS) to a positive integer to cap it, or to
+        0/1 to force the original sequential behavior (useful when each container
+        is itself multi-threaded, e.g. via OpenBLAS, to avoid oversubscription).
+        """
+        raw = (
+            os.environ.get('BEELINE_MAX_PARALLEL_RUNS')
+            or os.environ.get('GRNSCOPE_MAX_PARALLEL_RUNS')
+        )
+        if raw is not None:
+            try:
+                configured = int(raw)
+            except (TypeError, ValueError):
+                return 1
+            return max(1, min(configured, n_cmds)) if configured >= 1 else 1
+        return max(1, min(n_cmds, os.cpu_count() or 1))
+
+    def _run_docker_batch(self, cmds: list) -> None:
+        """
+        Run a list of independent docker commands, concurrently when allowed.
+
+        Each command's combined stdout/stderr is written to its own part log,
+        and the part logs are concatenated (in submission order) into output.txt
+        afterward, so the on-disk log matches the previous sequential behavior.
+        Raises RuntimeError if any command exits non-zero, after all have run.
+
+        Parameters
+        ----------
+        cmds : list of str
+            Shell commands to execute. Order is preserved in the combined log.
+        """
+        if not cmds:
+            return
+        if not all(isinstance(c, str) for c in cmds):
+            raise TypeError("cmds must be a list of str")
+
+        max_workers = self._max_parallel_runs(len(cmds))
+        part_logs = [self.output_dir / f'output.part{i}.txt' for i in range(len(cmds))]
+        returncodes = [None] * len(cmds)
+
+        if max_workers <= 1:
+            for i, cmd in enumerate(cmds):
+                returncodes[i] = self._exec_to_log(cmd, part_logs[i])
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+                future_to_index = {
+                    executor.submit(self._exec_to_log, cmd, part_logs[i]): i
+                    for i, cmd in enumerate(cmds)
+                }
+                for future in concurrent.futures.as_completed(future_to_index):
+                    returncodes[future_to_index[future]] = future.result()
+
+        with open(self.output_dir / 'output.txt', 'w') as combined:
+            for part in part_logs:
+                if part.exists():
+                    combined.write(part.read_text())
+                    part.unlink()
+
+        failed = [i for i, rc in enumerate(returncodes) if rc != 0]
+        if failed:
+            raise RuntimeError(
+                f"{len(failed)} of {len(cmds)} docker command(s) failed "
+                f"(indices {failed}, exit codes {[returncodes[i] for i in failed]}). "
                 f"See {self.output_dir / 'output.txt'} for details."
             )
 

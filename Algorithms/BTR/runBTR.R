@@ -2,7 +2,13 @@ suppressPackageStartupMessages(library(BTR))
 suppressPackageStartupMessages(library(doParallel))
 
 
-num_cores = 32 #specify the number of cores to be used.
+# Use every available core rather than a hardcoded 32. On a smaller host the
+# old value oversubscribed the CPU (more workers than cores => scheduling
+# overhead); on a larger one it left cores idle. Overridable via BTR_NUM_CORES.
+num_cores = as.integer(Sys.getenv("BTR_NUM_CORES", unset = NA))
+if (is.na(num_cores) || num_cores < 1) {
+  num_cores = max(1L, parallel::detectCores())
+}
 doParallel::registerDoParallel(cores=num_cores)
 
 args <- commandArgs(trailingOnly = T)

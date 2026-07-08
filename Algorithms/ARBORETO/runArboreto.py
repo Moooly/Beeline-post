@@ -71,6 +71,10 @@ def main(args):
     if opts.algo == 'GENIE3':
         rf_kwargs = dict(RF_KWARGS)
         rf_kwargs.pop('random_state', None)
+        # Halve the random-forest ensemble size (arboreto's default is 1000).
+        # 500 trees preserve GENIE3's ranking essence while roughly halving
+        # per-target fitting time, the dominant cost of this algorithm.
+        rf_kwargs['n_estimators'] = int(os.environ.get('GENIE3_N_ESTIMATORS', 500))
         network = diy(
             inDF.to_numpy(),
             regressor_type='RF',

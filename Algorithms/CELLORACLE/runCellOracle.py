@@ -42,11 +42,28 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def detect_delimiter(path: str) -> str:
+    """Cheaply infer the column delimiter from the header line.
+
+    Replaces pandas' ``sep=None`` sniffing, which forces the ~5x slower Python
+    parser engine over the whole matrix. Defaults to comma.
+    """
+    with open(path, "r", newline="") as handle:
+        first_line = handle.readline()
+    if not first_line:
+        return ","
+    counts = {delimiter: first_line.count(delimiter) for delimiter in (",", "\t", ";", " ")}
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0 else ","
+
+
 def selected_expression_columns(path: str, max_cells: int, random_seed: int) -> list[str] | None:
     if max_cells <= 0:
         return None
 
-    header = pd.read_csv(path, sep=None, engine="python", nrows=0).columns.astype(str).tolist()
+    header = pd.read_csv(
+        path, sep=detect_delimiter(path), engine="c", nrows=0
+    ).columns.astype(str).tolist()
     if len(header) <= max_cells + 1:
         return None
 
@@ -58,8 +75,8 @@ def selected_expression_columns(path: str, max_cells: int, random_seed: int) -> 
 def read_expression(path: str, max_cells: int, random_seed: int) -> pd.DataFrame:
     expression = pd.read_csv(
         path,
-        sep=None,
-        engine="python",
+        sep=detect_delimiter(path),
+        engine="c",
         index_col=0,
         usecols=selected_expression_columns(path, max_cells, random_seed),
     )
@@ -303,14 +320,26 @@ def choose_knn_params(cell_count: int, gene_count: int) -> tuple[int, int]:
 
 
 def run_links(oracle, cluster_column_name: str):
+    # get_links fits a bagging ridge regression per gene per cluster; this is the
+    # dominant cost. n_jobs=-1 runs those fits across all cores. Results are
+    # unchanged (each per-gene fit is independent). The nested fallbacks tolerate
+    # CellOracle versions that don't accept n_jobs/alpha/verbose_level.
     try:
         return oracle.get_links(
             cluster_name_for_GRN_unit=cluster_column_name,
             alpha=10,
             verbose_level=0,
+            n_jobs=-1,
         )
     except TypeError:
-        return oracle.get_links(cluster_name_for_GRN_unit=cluster_column_name)
+        try:
+            return oracle.get_links(
+                cluster_name_for_GRN_unit=cluster_column_name,
+                alpha=10,
+                verbose_level=0,
+            )
+        except TypeError:
+            return oracle.get_links(cluster_name_for_GRN_unit=cluster_column_name)
 
 
 def run_oracle(

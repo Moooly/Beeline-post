@@ -15,6 +15,10 @@ RUN apt-get install -y git
 
 RUN apt-get install -y ruby
 
+# Multi-threaded OpenBLAS as R's default BLAS (auto-selected via alternatives).
+# Numerical results are unchanged; SCODE's linear-regression algebra speeds up.
+RUN apt-get install -y libopenblas0-pthread
+
 RUN git clone https://github.com/hmatsu1226/SCODE
 
 WORKDIR /SCODE/

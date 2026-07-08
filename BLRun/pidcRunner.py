@@ -38,11 +38,14 @@ class PIDCRunner(Runner):
         Function to run PIDC algorithm
         '''
 
+        # --sysimage loads the precompiled NetworkInference/LightGraphs image
+        # baked into the container (see Algorithms/PIDC/Dockerfile), eliminating
+        # Julia's per-run JIT warm-up. Requires the rebuilt PIDC image.
         cmdToRun = ' '.join(['docker run --rm',
                             f"-v {self.working_dir}:/usr/working_dir",
                             f'{self.image} /bin/sh -c \"time -v -o',
                             "/usr/working_dir/time.txt",
-                            'julia runPIDC.jl',
+                            'julia --sysimage /pidc_sysimage.so runPIDC.jl',
                             "/usr/working_dir/ExpressionData.csv", "/usr/working_dir/outFile.txt", '\"'])
 
         self._run_docker(cmdToRun)

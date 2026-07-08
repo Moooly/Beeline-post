@@ -6,6 +6,11 @@ USER root
 
 WORKDIR /
 
+# Ensure R's default BLAS is multi-threaded OpenBLAS (auto-selected via
+# alternatives). Numerical results are unchanged. Bioconductor images often
+# ship OpenBLAS already, in which case this is a harmless no-op.
+RUN apt-get update && apt-get install -y libopenblas0-pthread
+
 RUN R -e "install.packages('devtools')"
 
 RUN apt-get update && apt-get install -y libhdf5-dev \

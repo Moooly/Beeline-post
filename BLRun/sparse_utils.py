@@ -10,15 +10,45 @@ except ImportError:
     sparse = None
 
 
+def _detect_delimiter(expression_path):
+    """
+    Cheaply infer the column delimiter from the header line.
+
+    Reads only the first line and picks the most frequent candidate delimiter.
+    This replaces pandas' ``sep=None`` sniffing, which forces the ~5x slower
+    Python parser engine over the whole file. Defaults to comma when the header
+    contains none of the candidates (e.g. a single-column file).
+    """
+    with open(expression_path, 'r', newline='') as handle:
+        first_line = handle.readline()
+    if not first_line:
+        return ','
+    counts = {delimiter: first_line.count(delimiter) for delimiter in (',', '\t', ';', ' ')}
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0 else ','
+
+
+def _read_csv_fast(expression_path, **kwargs):
+    """
+    Read a CSV using the fast C parser with an explicitly detected delimiter.
+
+    Falls back to the slower Python engine only if the C engine cannot parse
+    the file, preserving the original robustness of ``sep=None`` sniffing.
+    """
+    delimiter = _detect_delimiter(expression_path)
+    try:
+        return pd.read_csv(expression_path, sep=delimiter, engine='c', **kwargs)
+    except (pd.errors.ParserError, ValueError):
+        return pd.read_csv(expression_path, sep=None, engine='python', **kwargs)
+
+
 def read_expression_sparse(expression_path, chunksize=1000, dtype=np.float64):
     if sparse is None:
         return read_expression_dense(expression_path, dtype=dtype)
 
     expression_path = Path(expression_path)
-    chunks = pd.read_csv(
+    chunks = _read_csv_fast(
         expression_path,
-        sep=None,
-        engine='python',
         header=0,
         index_col=0,
         chunksize=max(1, int(chunksize)),
@@ -55,10 +85,8 @@ def read_expression_sparse(expression_path, chunksize=1000, dtype=np.float64):
 
 
 def read_expression_dense(expression_path, dtype=np.float64):
-    expression_data = pd.read_csv(
+    expression_data = _read_csv_fast(
         Path(expression_path),
-        sep=None,
-        engine='python',
         header=0,
         index_col=0,
     )

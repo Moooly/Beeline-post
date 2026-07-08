@@ -79,6 +79,7 @@ class SCRIBERunner(Runner):
                              header = 0, index_col = 0)
         colNames = PTData.columns
 
+        cmds = []
         for idx in range(len(colNames)):
             # Specify file names for inputs and outputs
             exprName = "ExpressionData"+str(idx)+".csv"
@@ -101,7 +102,9 @@ class SCRIBERunner(Runner):
 
             cmdToRun += '\"'
 
-            self._run_docker(cmdToRun, append=(idx > 0))
+            cmds.append(cmdToRun)
+
+        self._run_docker_batch(cmds)
 
     def parseOutput(self):
         '''

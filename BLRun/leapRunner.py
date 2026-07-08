@@ -62,8 +62,9 @@ class LEAPRunner(Runner):
                              header = 0, index_col = 0)
 
         colNames = PTData.columns
+        cmds = []
         for idx in range(len(colNames)):
-            cmdToRun = ' '.join(['docker run --rm',
+            cmds.append(' '.join(['docker run --rm',
                                 f"-v {self.working_dir}:/usr/working_dir",
                                 f'{self.image} /bin/sh -c \"time -v -o',
                                 "/usr/working_dir/time" + str(idx) + ".txt",
@@ -71,9 +72,9 @@ class LEAPRunner(Runner):
                                 "/usr/working_dir/ExpressionData" + str(idx) + ".csv",
                                 maxLag,
                                 "/usr/working_dir/outFile" + str(idx) + ".txt",
-                                max_edges_per_target, '\"'])
+                                max_edges_per_target, '\"']))
 
-            self._run_docker(cmdToRun, append=(idx > 0))
+        self._run_docker_batch(cmds)
 
     def parseOutput(self):
         '''
