@@ -70,19 +70,20 @@ def main(args):
 
     if opts.algo == 'GENIE3':
         rf_kwargs = dict(RF_KWARGS)
-        rf_kwargs['random_state'] = opts.randomSeed
+        rf_kwargs.pop('random_state', None)
         network = diy(
             inDF.to_numpy(),
             regressor_type='RF',
             regressor_kwargs=rf_kwargs,
             client_or_address=client,
             gene_names=inDF.columns,
+            seed=opts.randomSeed,
         )
         write_network(network, opts.outFile, opts.maxRegulatorsPerTarget)
 
     elif opts.algo == 'GRNBoost2':
         gbm_kwargs = dict(SGBM_KWARGS)
-        gbm_kwargs['random_state'] = opts.randomSeed
+        gbm_kwargs.pop('random_state', None)
         network = diy(
             inDF.to_numpy(),
             regressor_type='GBM',
@@ -90,6 +91,7 @@ def main(args):
             client_or_address=client,
             gene_names=inDF.columns,
             early_stop_window_length=EARLY_STOP_WINDOW_LENGTH,
+            seed=opts.randomSeed,
         )
         write_network(network, opts.outFile, opts.maxRegulatorsPerTarget)
 
